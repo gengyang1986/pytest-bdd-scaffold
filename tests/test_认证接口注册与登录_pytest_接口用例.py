@@ -9,6 +9,7 @@
 """
 import time
 import uuid
+from pathlib import Path
 
 import pytest
 import requests
@@ -17,7 +18,10 @@ from pytest_bdd import given, parsers, scenarios, then, when
 from utils import protobuf_min as pb
 from utils.env import EnvironmentNotConfigured, api_base_url
 
-scenarios("../features/api_auth_register_login.feature")
+# 基于当前文件位置解析 feature 路径，避免工作目录不同导致的 FileNotFoundError
+FEATURE_FILE = Path(__file__).resolve().parent.parent / "features" / "api_auth_register_login.feature"
+assert FEATURE_FILE.is_file(), f"缺少 feature 文件：{FEATURE_FILE}"
+scenarios(str(FEATURE_FILE))
 
 PROTOBUF_CONTENT_TYPE = "application/x-protobuf"
 REGISTER_OK_MESSAGE = "注册成功"
@@ -27,7 +31,7 @@ class AuthApi:
     """认证接口的最小客户端：请求体与响应体均为 protobuf 二进制。"""
 
     def __init__(self, base_url: str):
-        self.base_url = base_url
+        self.base_url = base_url.rstrip("/")
         self.session = requests.Session()
         self.session.headers.update({
             "Content-Type": PROTOBUF_CONTENT_TYPE,
