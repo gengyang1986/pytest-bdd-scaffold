@@ -1,0 +1,466 @@
+openapi: 3.0.3
+info:
+  title: backend_web 认证接口契约（Sa-Token + protobuf）
+  version: 1.0.0
+  description: >-
+    依据 backend_web 源码生成：AuthController、proto/auth.proto、proto/testcase.proto、
+    ApiLoginFilter、SaTokenConfig、GlobalExceptionHandler、AuthTokenConfig。
+    免登录的公开接口是 /api/auth/login、/api/auth/register、/api/auth/refresh、/api/auth/logout；
+    /api/auth/current 与 /api/auth/change-password 需要登录态，其余 /api/** 同样需要登录。
+    token 默认有效期 access 3600 秒、refresh 43200 秒，可经 metadata auth_config 调整，合法范围 60 到 31536000 秒。
+servers:
+  - url: http://localhost:8080
+    description: 本地默认值（server.port 为 8080，无 context-path），按环境替换为环境管理里的 baseUrl
+tags:
+  - name: auth
+    description: 认证、登录态与修改密码
+security:
+  - saToken: []
+x-protobuf-info:
+  content_type: application/x-protobuf
+  decoder: com.lambdatest.app.config.ProtobufMessageDecoder
+  proto_files:
+    - proto/auth.proto
+    - proto/testcase.proto
+  notes: >-
+    请求体与响应体都是裸 protobuf 二进制（无长度前缀、无 gRPC 帧）。0 字节是合法空消息，可解析为默认实例。
+    各 schema 里的 x-field-number 即 .proto 的字段编号，测试脚本应按编号编码，不能手拼 JSON。
+    proto3 字段默认均可缺省，所以 proto 相关 schema 不标注 required；本文件的示例用 proto3 JSON 映射表示语义
+    （snake_case 转 camelCase，int64 在 JSON 中可能是字符串），仅用于说明，不是真实报文格式。
+  proto_source_auth: |
+    syntax = "proto3";
+
+    package demo;
+
+    option java_package = "com.lambdatest.app.beans.proto";
+    option java_outer_classname = "AuthProto";
+
+    import "testcase.proto";
+
+    message LoginRequest {
+        string username = 1;
+        string password = 2;
+    }
+
+    message RegisterRequest {
+        string username = 1;
+        string email = 2;
+        string password = 3;
+    }
+
+    message TokenPair {
+        string access_token = 1;
+        int64 access_token_expires_at = 2;
+        string refresh_token = 3;
+        int64 refresh_token_expires_at = 4;
+    }
+
+    message UserInfo {
+        int64 id = 1;
+        string username = 2;
+        string email = 3;
+        repeated TestProject projects = 4;
+        repeated string roles = 5;
+    }
+
+    message AuthResponse {
+        TokenPair tokens = 1;
+        UserInfo user = 2;
+    }
+
+    message RefreshTokenRequest {
+        string refresh_token = 1;
+    }
+
+    message MessageResponse {
+        string message = 1;
+    }
+  proto_source_testproject: |
+    message TestProject {
+        int64 id = 1;
+        string name = 2;
+        string code = 3;
+        string description = 4;
+        string status = 5;
+        int64 created_by = 6;
+        google.protobuf.Timestamp created_at = 7;
+        int64 updated_by = 8;
+        google.protobuf.Timestamp updated_at = 9;
+        bool deleted = 10;
+    }
+paths:
+  /api/auth/login:
+    post:
+      tags:
+        - auth
+      summary: 用户名密码登录，下发 access token 与 refresh token
+      operationId: authLogin
+      security: []
+      x-protobuf-request: AuthProto.LoginRequest
+      x-protobuf-response: AuthProto.AuthResponse
+      requestBody:
+        required: true
+        description: protobuf 二进制，username 字段号 1、password 字段号 2
+        content:
+          application/x-protobuf:
+            schema:
+              $ref: '#/components/schemas/AuthLoginRequest'
+      responses:
+        '200':
+          description: 登录成功，返回 token 对与当前用户信息（含所属项目与角色列表）
+          content:
+            application/x-protobuf:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '401':
+          description: 用户名不存在或密码错误；响应体为空，源码为 ResponseEntity.status(401).build()
+  /api/auth/register:
+    post:
+      tags:
+        - auth
+      summary: 注册新用户
+      operationId: authRegister
+      security: []
+      x-protobuf-request: AuthProto.RegisterRequest
+      x-protobuf-response: AuthProto.MessageResponse
+      requestBody:
+        required: true
+        description: protobuf 二进制，username 字段号 1、email 字段号 2、password 字段号 3
+        content:
+          application/x-protobuf:
+            schema:
+              $ref: '#/components/schemas/AuthRegisterRequest'
+      responses:
+        '200':
+          description: >-
+            注册成功，message 为「注册成功」。注意方法上声明了 @ResponseStatus(CREATED)，
+            但成功分支显式返回 ResponseEntity.ok()，因此实际状态码是 200 而不是 201。
+          content:
+            application/x-protobuf:
+              schema:
+                $ref: '#/components/schemas/AuthMessageResponse'
+        '400':
+          description: 用户名已存在或邮箱已被注册；响应体同样是 MessageResponse，message 为对应中文提示
+          content:
+            application/x-protobuf:
+              schema:
+                $ref: '#/components/schemas/AuthMessageResponse'
+  /api/auth/refresh:
+    post:
+      tags:
+        - auth
+      summary: 用 refresh token 换一对新 token
+      operationId: authRefresh
+      security: []
+      x-protobuf-request: AuthProto.RefreshTokenRequest
+      x-protobuf-response: AuthProto.TokenPair
+      description: >-
+        refresh token 为一次性消费：成功后旧 refresh token 被删除、旧 access token 被登出（只影响本设备）。
+        多设备互不影响，每次登录各存一条 refresh token。
+      requestBody:
+        required: true
+        description: protobuf 二进制，refresh_token 字段号 1
+        content:
+          application/x-protobuf:
+            schema:
+              $ref: '#/components/schemas/AuthRefreshTokenRequest'
+      responses:
+        '200':
+          description: 刷新成功，返回新的 token 对
+          content:
+            application/x-protobuf:
+              schema:
+                $ref: '#/components/schemas/AuthTokenPair'
+        '401':
+          description: >-
+            refresh token 不存在、已过期、已被使用（防重放）或并发刷新被拒；响应体为空。
+            过期时服务端还会顺带删除该条 refresh token。
+  /api/auth/logout:
+    post:
+      tags:
+        - auth
+      summary: 登出当前设备
+      operationId: authLogout
+      security: []
+      x-protobuf-response: AuthProto.MessageResponse
+      description: >-
+        只作废本设备的凭证：删除按当前 access token 关联的 refresh token 并让当前 access token 失效。
+        该接口在公开路径白名单内，未登录或 token 已失效时也返回 200 与「登出成功」，可直接当作幂等清理调用。
+      responses:
+        '200':
+          description: 登出成功，message 为「登出成功」
+          content:
+            application/x-protobuf:
+              schema:
+                $ref: '#/components/schemas/AuthMessageResponse'
+  /api/auth/current:
+    get:
+      tags:
+        - auth
+      summary: 获取当前登录用户信息
+      operationId: authCurrentUser
+      x-protobuf-response: AuthProto.UserInfo
+      responses:
+        '200':
+          description: 当前用户信息，含所属项目列表与角色列表（角色来自 Sa-Token 角色缓存）
+          content:
+            application/x-protobuf:
+              schema:
+                $ref: '#/components/schemas/AuthUserInfo'
+        '401':
+          description: >-
+            未携带 token 或 token 失效。常规路径由 ApiLoginFilter 直接返回 JSON，
+            即 code 为 401、msg 为「登录态已失效，请重新登录」、data 为 null。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SaResult'
+  /api/auth/change-password:
+    post:
+      tags:
+        - auth
+      summary: 修改自己的密码（需要旧密码）
+      operationId: authChangePassword
+      description: >-
+        与管理员改他人密码不同，这里必须校验旧密码；新密码至少 6 位且不能与旧密码相同。
+        成功后服务端换新 salt 重新哈希，不返回 token，已签发的 token 仍然有效。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangePasswordRequest'
+      responses:
+        '200':
+          description: 修改成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChangePasswordResponse'
+        '400':
+          description: >-
+            业务校验失败，msg 为可读提示：请输入旧密码、请输入新密码、新密码至少6位、
+            新密码不能与旧密码相同、旧密码不正确。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SaResult'
+        '401':
+          description: 未登录或登录态失效，msg 为「登录态已失效，请重新登录」
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SaResult'
+        '404':
+          description: 登录态对应的用户已不存在，msg 为「用户不存在」
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SaResult'
+components:
+  securitySchemes:
+    saToken:
+      type: apiKey
+      in: header
+      name: satoken
+      description: >-
+        Sa-Token 默认 token 名 satoken。ApiLoginFilter 依次从 satoken 请求头、同名 Cookie、
+        satoken 查询参数取 token，查询参数仅为浏览器 WebSocket 握手保留，普通接口请用请求头。
+        缺失或失效时返回 401，响应体为 SaResult，code 为 401、msg 为「登录态已失效，请重新登录」。
+  schemas:
+    SaResult:
+      type: object
+      description: 全局统一错误体，来源 GlobalExceptionHandler 与 ApiLoginFilter
+      properties:
+        code:
+          type: integer
+          description: 与 HTTP 状态码一致，例如 400、401、404、409、500
+        msg:
+          type: string
+          description: 可读提示，可直接展示给用户
+        data:
+          nullable: true
+          description: 目前恒为 null
+      required:
+        - code
+        - msg
+    AuthLoginRequest:
+      type: object
+      description: AuthProto.LoginRequest，登录入参
+      x-protobuf-message: AuthProto.LoginRequest
+      properties:
+        username:
+          type: string
+          x-field-number: 1
+          x-json-name: username
+        password:
+          type: string
+          x-field-number: 2
+          description: 明文密码，服务端按 salt 哈希比对，不落库不记日志
+    AuthRegisterRequest:
+      type: object
+      description: AuthProto.RegisterRequest，注册入参
+      x-protobuf-message: AuthProto.RegisterRequest
+      properties:
+        username:
+          type: string
+          x-field-number: 1
+          description: 全局唯一，重复时返回 400
+        email:
+          type: string
+          x-field-number: 2
+          description: 全局唯一，重复时返回 400
+        password:
+          type: string
+          x-field-number: 3
+          description: >-
+            该接口只用 salt 加哈希落库，源码未做长度与强度校验（改密接口才限制至少 6 位），
+            前端校验不作数，测试需覆盖弱口令与超长口令。
+    AuthRefreshTokenRequest:
+      type: object
+      description: AuthProto.RefreshTokenRequest，刷新入参
+      x-protobuf-message: AuthProto.RefreshTokenRequest
+      properties:
+        refresh_token:
+          type: string
+          x-field-number: 1
+          x-json-name: refreshToken
+    AuthTokenPair:
+      type: object
+      description: AuthProto.TokenPair，下发或刷新得到的一对 token
+      x-protobuf-message: AuthProto.TokenPair
+      properties:
+        access_token:
+          type: string
+          x-field-number: 1
+          description: 后续请求放在 satoken 请求头里的凭证
+        access_token_expires_at:
+          type: integer
+          format: int64
+          x-field-number: 2
+          description: access token 过期时刻，Unix 时间戳（秒）
+        refresh_token:
+          type: string
+          x-field-number: 3
+          description: 一次性使用，刷新成功后旧值立即失效
+        refresh_token_expires_at:
+          type: integer
+          format: int64
+          x-field-number: 4
+          description: refresh token 过期时刻，Unix 时间戳（秒）
+    AuthUserInfo:
+      type: object
+      description: AuthProto.UserInfo，当前用户信息
+      x-protobuf-message: AuthProto.UserInfo
+      properties:
+        id:
+          type: integer
+          format: int64
+          x-field-number: 1
+        username:
+          type: string
+          x-field-number: 2
+        email:
+          type: string
+          x-field-number: 3
+        projects:
+          type: array
+          x-field-number: 4
+          description: 该用户作为成员参与且未删除的项目
+          items:
+            $ref: '#/components/schemas/TestProjectProto'
+        roles:
+          type: array
+          x-field-number: 5
+          description: 来自 Sa-Token 角色缓存，例如 sysadmin
+          items:
+            type: string
+    AuthResponse:
+      type: object
+      description: AuthProto.AuthResponse，登录成功返回体
+      x-protobuf-message: AuthProto.AuthResponse
+      properties:
+        tokens:
+          $ref: '#/components/schemas/AuthTokenPair'
+        user:
+          $ref: '#/components/schemas/AuthUserInfo'
+    AuthMessageResponse:
+      type: object
+      description: AuthProto.MessageResponse，仅含一条提示文本
+      x-protobuf-message: AuthProto.MessageResponse
+      properties:
+        message:
+          type: string
+          x-field-number: 1
+          description: 中文提示，例如 注册成功、登出成功、用户名已存在
+    TestProjectProto:
+      type: object
+      description: testcase.proto 中的 TestProject，登录与 current 接口内嵌返回
+      x-protobuf-message: TestProject
+      properties:
+        id:
+          type: integer
+          format: int64
+          x-field-number: 1
+        name:
+          type: string
+          x-field-number: 2
+        code:
+          type: string
+          x-field-number: 3
+        description:
+          type: string
+          x-field-number: 4
+        status:
+          type: string
+          x-field-number: 5
+        created_by:
+          type: integer
+          format: int64
+          x-field-number: 6
+        created_at:
+          $ref: '#/components/schemas/ProtobufTimestamp'
+        updated_by:
+          type: integer
+          format: int64
+          x-field-number: 8
+        updated_at:
+          $ref: '#/components/schemas/ProtobufTimestamp'
+        deleted:
+          type: boolean
+          x-field-number: 10
+    ProtobufTimestamp:
+      type: object
+      description: google.protobuf.Timestamp，proto3 JSON 映射下是 RFC3339 字符串
+      x-protobuf-message: google.protobuf.Timestamp
+      properties:
+        seconds:
+          type: integer
+          format: int64
+          x-field-number: 1
+        nanos:
+          type: integer
+          format: int32
+          x-field-number: 2
+    ChangePasswordRequest:
+      type: object
+      description: JSON 入参，对应 AuthController 内部 record ChangePasswordRequest
+      properties:
+        oldPassword:
+          type: string
+          description: 旧密码明文，为空时返回 400
+        newPassword:
+          type: string
+          description: 新密码明文，至少 6 位且不能与旧密码相同
+      required:
+        - oldPassword
+        - newPassword
+    ChangePasswordResponse:
+      type: object
+      description: 改密成功返回体
+      properties:
+        message:
+          type: string
+          description: 固定为「密码修改成功」
+      required:
+        - message
