@@ -40,7 +40,7 @@ from utils import protobuf_min as pb
 from utils.env import EnvironmentNotConfigured, api_base_url
 
 # 基于当前文件位置解析 feature 路径，避免工作目录不同导致的 FileNotFoundError
-FEATURE_FILE = Path(__file__).resolve().parent.parent / "features" / "project-repo-management.feature"
+FEATURE_FILE = Path(__file__).resolve().parent.parent / "features" / "project_repo_management.feature"
 assert FEATURE_FILE.is_file(), f"缺少 feature 文件：{FEATURE_FILE}"
 scenarios(str(FEATURE_FILE))
 

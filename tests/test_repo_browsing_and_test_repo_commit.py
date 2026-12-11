@@ -35,10 +35,10 @@ SENSITIVE_UPLOADS = (".env", "id_rsa", "private.pem")
 FEATURE_FILE = (
     Path(__file__).resolve().parent.parent
     / "features"
-    / "repo-browsing-and-test-repo-commit.feature"
+    / "repo_browsing_and_test_repo_commit.feature"
 )
 if not FEATURE_FILE.is_file():  # 兼容文件名被规范化的情况
-    candidates = sorted((Path(__file__).resolve().parent.parent / "features").glob("*repo-browsing*.feature"))
+    candidates = sorted((Path(__file__).resolve().parent.parent / "features").glob("*repo_browsing*.feature"))
     assert candidates, f"缺少 feature 文件：{FEATURE_FILE}"
     FEATURE_FILE = candidates[0]
 scenarios(str(FEATURE_FILE))

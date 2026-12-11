@@ -28,7 +28,7 @@ from utils import protobuf_min as pb
 
 # 基于文件位置解析 feature 路径，避免工作目录不同导致 FileNotFoundError
 FEATURE_FILE = (
-    Path(__file__).resolve().parent.parent / "features" / "test-case-module-and-baseline.feature"
+    Path(__file__).resolve().parent.parent / "features" / "test_case_module_and_baseline.feature"
 )
 assert FEATURE_FILE.is_file(), f"缺少 feature 文件：{FEATURE_FILE}"
 scenarios(str(FEATURE_FILE))

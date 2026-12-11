@@ -26,7 +26,7 @@ from api.client import ApiClient
 from support.env import get
 from utils import protobuf_min as pb
 
-scenarios("../features/user-authentication.feature")
+scenarios("../features/user_authentication.feature")
 
 PROTOBUF = "application/x-protobuf"
 TOKEN_HEADER = "satoken"

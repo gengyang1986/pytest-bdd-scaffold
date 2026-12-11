@@ -26,7 +26,7 @@ from support import env as envcfg
 from utils import protobuf_min as pb
 from utils.env import EnvironmentNotConfigured, api_base_url
 
-FEATURE_FILE = Path(__file__).resolve().parent.parent / "features" / "data-factory.feature"
+FEATURE_FILE = Path(__file__).resolve().parent.parent / "features" / "data_factory.feature"
 assert FEATURE_FILE.is_file(), f"缺少 feature 文件：{FEATURE_FILE}"
 scenarios(str(FEATURE_FILE))
 

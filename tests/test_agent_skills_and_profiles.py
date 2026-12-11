@@ -34,7 +34,7 @@ from api.client import ApiClient
 from support import env
 from utils import protobuf_min as pb
 
-scenarios("../features/agent-skills-and-profiles.feature")
+scenarios("../features/agent_skills_and_profiles.feature")
 
 PROTOBUF_CONTENT_TYPE = "application/x-protobuf"
 

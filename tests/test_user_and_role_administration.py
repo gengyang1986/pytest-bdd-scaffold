@@ -30,7 +30,7 @@ from api.client import ApiClient
 from support import env
 from utils import protobuf_min as pb
 
-scenarios("../features/user-and-role-administration.feature")
+scenarios("../features/user_and_role_administration.feature")
 
 API_PREFIX = "/api"
 PROTOBUF_HEADERS = {"Content-Type": "application/x-protobuf", "Accept": "application/x-protobuf"}

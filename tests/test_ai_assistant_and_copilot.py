@@ -23,7 +23,7 @@ from support import env
 from utils import protobuf_min as pb
 from utils.env import EnvironmentNotConfigured, api_base_url
 
-scenarios("../features/ai-assistant-and-copilot.feature")
+scenarios("../features/ai_assistant_and_copilot.feature")
 
 PROTOBUF_HEADERS = {"Content-Type": "application/x-protobuf", "Accept": "application/x-protobuf"}
 JSON_HEADERS = {"Content-Type": "application/json", "Accept": "application/json"}

@@ -23,7 +23,7 @@ from pytest_bdd import given, scenarios, then, when
 from api.client import ApiClient
 from support.env import get
 
-scenarios("../features/ai-bdd-test-generation.feature")
+scenarios("../features/ai_bdd_test_generation.feature")
 
 PENDING = "pending"
 ALLOW_CODE_READ_HINT = "允许读取代码"

@@ -23,7 +23,7 @@ from api.client import ApiClient
 from support.env import get
 from utils import protobuf_min as pb
 
-scenarios("../features/ai-write-review.feature")
+scenarios("../features/ai_write_review.feature")
 
 API = "/api"
 PROTOBUF = "application/x-protobuf"

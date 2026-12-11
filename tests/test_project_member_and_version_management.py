@@ -26,7 +26,7 @@ from pytest_bdd import given, scenarios, then, when
 from utils import protobuf_min as pb
 from utils.env import EnvironmentNotConfigured, api_base_url
 
-scenarios("../features/project-member-and-version-management.feature")
+scenarios("../features/project_member_and_version_management.feature")
 
 PROTOBUF_CONTENT_TYPE = "application/x-protobuf"
 REGISTER_OK_MESSAGE = "注册成功"

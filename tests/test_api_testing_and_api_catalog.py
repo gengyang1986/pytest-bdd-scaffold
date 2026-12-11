@@ -28,7 +28,7 @@ from api.client import ApiClient
 from support.env import get as env_get
 from utils.env import EnvironmentNotConfigured, api_base_url
 
-FEATURE_FILE = Path(__file__).resolve().parent.parent / "features" / "api-testing-and-api-catalog.feature"
+FEATURE_FILE = Path(__file__).resolve().parent.parent / "features" / "api_testing_and_api_catalog.feature"
 assert FEATURE_FILE.is_file(), f"缺少 feature 文件：{FEATURE_FILE}"
 scenarios(str(FEATURE_FILE))
 

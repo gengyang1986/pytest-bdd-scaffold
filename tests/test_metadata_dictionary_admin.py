@@ -25,7 +25,7 @@ from pytest_bdd import given, parsers, scenarios, then, when
 from api.client import ApiClient
 from support import env
 
-FEATURE_FILE = Path(__file__).resolve().parent.parent / "features" / "metadata-dictionary-admin.feature"
+FEATURE_FILE = Path(__file__).resolve().parent.parent / "features" / "metadata_dictionary_admin.feature"
 assert FEATURE_FILE.is_file(), f"缺少 feature 文件：{FEATURE_FILE}"
 scenarios(str(FEATURE_FILE))
 
