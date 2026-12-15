@@ -12,6 +12,9 @@
   新闻详情页      h1 标题、Read Paper（技术报告 PDF）、目录锚点 a[href="#..."]
                   （站点平滑滚动且不保留 URL hash，故锚点以标题进入视口断言）
 
+参数化 step 统一使用 parsers.re 并对参数做去引号清洗，
+避免 feature 中带引号/不带引号（或全角/半角引号）差异导致 StepDefinitionNotFoundError。
+
 执行：DEEPSEEK_SITE_URL=... DEEPSEEK_API_DOCS_URL=... pytest -m ui
 """
 from __future__ import annotations
@@ -20,7 +23,7 @@ import re
 
 import pytest
 from playwright.sync_api import Page, expect
-from pytest_bdd import given, scenarios, then, when
+from pytest_bdd import given, parsers, scenarios, then, when
 
 from pages.deepseek_home_page import DeepSeekHomePage
 from pages.deepseek_news_detail_page import DeepSeekNewsDetailPage
@@ -42,6 +45,16 @@ MS_WEIGHTS_PATH = "modelscope.cn/models/deepseek-ai/DeepSeek-V4.1-Flash-1214"
 
 UPDATES_URL_PATTERN = re.compile(r"/updates/?$")
 NEWS_DETAIL_URL_PATTERN = re.compile(r"/news/deepseek-v4-1-flash/?$")
+
+_QUOTE_CHARS = "\"'\u201c\u201d\u2018\u2019"
+
+
+def _clean(value: str) -> str:
+    """去掉参数两侧空白与成对/单个引号，兼容 feature 带引号或不带引号的写法。"""
+    value = (value or "").strip()
+    while len(value) >= 2 and value[0] in _QUOTE_CHARS and value[-1] in _QUOTE_CHARS:
+        value = value[1:-1].strip()
+    return value.strip(_QUOTE_CHARS).strip()
 
 
 @pytest.fixture(scope="session")
@@ -109,17 +122,17 @@ def _click_first_news(page, ctx):
     ctx["page"] = DeepSeekNewsListPage(_page_of(ctx, page)).open_first_news()
 
 
-@when('我点击详情页目录锚点 "{text}"')
+@when(parsers.re(r"我点击详情页目录锚点\s+(?P<text>.+)"))
 def _click_toc_anchor(page, ctx, text):
-    ctx["anchor_id"] = DeepSeekNewsDetailPage(_page_of(ctx, page)).click_toc_anchor(text)
+    ctx["anchor_id"] = DeepSeekNewsDetailPage(_page_of(ctx, page)).click_toc_anchor(_clean(text))
 
 
 # ==================== Then ====================
 
 
-@then('首页公告横幅应提示最新版本 "{version}"')
+@then(parsers.re(r"首页公告横幅应提示最新版本\s+(?P<version>.+)"))
 def _then_announcement_version(page, ctx, version):
-    expect(DeepSeekHomePage(_page_of(ctx, page)).announcement).to_contain_text(version)
+    expect(DeepSeekHomePage(_page_of(ctx, page)).announcement).to_contain_text(_clean(version))
 
 
 @then("首页公告横幅应链接到 API 文档更新日志")
@@ -135,33 +148,37 @@ def _then_on_updates_page(page, ctx):
     expect(DeepSeekUpdatesPage(current).heading).to_contain_text("Change Log")
 
 
-@then('更新日志首条日期应为 "{date}"')
+@then(parsers.re(r"更新日志首条日期应为\s+(?P<date>.+)"))
 def _then_latest_entry_date(page, ctx, date):
+    expected = _clean(date)
     actual = DeepSeekUpdatesPage(_page_of(ctx, page)).latest_entry_date()
-    assert actual == date, f"更新日志首条日期不符：期望 {date!r}，实际 {actual!r}"
+    assert actual == expected, f"更新日志首条日期不符：期望 {expected!r}，实际 {actual!r}"
 
 
-@then('更新日志首条标题应为 "{title}"')
+@then(parsers.re(r"更新日志首条标题应为\s+(?P<title>.+)"))
 def _then_latest_entry_title(page, ctx, title):
+    expected = _clean(title)
     actual = DeepSeekUpdatesPage(_page_of(ctx, page)).latest_entry_title()
-    assert actual == title, f"更新日志首条标题不符：期望 {title!r}，实际 {actual!r}"
+    assert actual == expected, f"更新日志首条标题不符：期望 {expected!r}，实际 {actual!r}"
 
 
-@then('更新日志首条内容应包含 "{text}"')
+@then(parsers.re(r"更新日志首条内容应包含\s+(?P<text>.+)"))
 def _then_latest_entry_contains(page, ctx, text):
+    needle = _clean(text)
     entry = DeepSeekUpdatesPage(_page_of(ctx, page)).latest_entry_text()
-    assert text in entry, f"更新日志首条内容未包含 {text!r}"
+    assert needle in entry, f"更新日志首条内容未包含 {needle!r}"
 
 
-@then('发布说明页主标题应为 "{title}"')
+@then(parsers.re(r"发布说明页主标题应为\s+(?P<title>.+)"))
 def _then_release_notes_title(page, ctx, title):
-    expect(DeepSeekReleaseNotesPage(_page_of(ctx, page)).title).to_contain_text(title)
+    expect(DeepSeekReleaseNotesPage(_page_of(ctx, page)).title).to_contain_text(_clean(title))
 
 
-@then('发布说明正文应包含 "{text}"')
+@then(parsers.re(r"发布说明正文应包含\s+(?P<text>.+)"))
 def _then_release_notes_contains(page, ctx, text):
+    needle = _clean(text)
     body = DeepSeekReleaseNotesPage(_page_of(ctx, page)).body_text()
-    assert text in body, f"发布说明正文未包含 {text!r}"
+    assert needle in body, f"发布说明正文未包含 {needle!r}"
 
 
 @then("发布说明页应提供 Hugging Face 权重地址")
@@ -180,21 +197,23 @@ def _then_modelscope_weights(page, ctx):
     )
 
 
-@then('列表页主标题应为 "{text}"')
+@then(parsers.re(r"列表页主标题应为\s+(?P<text>.+)"))
 def _then_news_list_heading(page, ctx, text):
-    expect(DeepSeekNewsListPage(_page_of(ctx, page)).heading).to_contain_text(text)
+    expect(DeepSeekNewsListPage(_page_of(ctx, page)).heading).to_contain_text(_clean(text))
 
 
-@then('列表首条新闻应显示日期 "{date}"')
+@then(parsers.re(r"列表首条新闻应显示日期\s+(?P<date>.+)"))
 def _then_first_news_date(page, ctx, date):
+    expected = _clean(date)
     text = DeepSeekNewsListPage(_page_of(ctx, page)).first_news_text()
-    assert date in text, f"列表首条新闻未显示日期 {date!r}"
+    assert expected in text, f"列表首条新闻未显示日期 {expected!r}"
 
 
-@then('列表首条新闻应显示标题 "{title}"')
+@then(parsers.re(r"列表首条新闻应显示标题\s+(?P<title>.+)"))
 def _then_first_news_title(page, ctx, title):
+    expected = _clean(title)
     text = DeepSeekNewsListPage(_page_of(ctx, page)).first_news_text()
-    assert title in text, f"列表首条新闻未显示标题 {title!r}"
+    assert expected in text, f"列表首条新闻未显示标题 {expected!r}"
 
 
 @then("页面应进入该发布新闻详情页")
@@ -204,23 +223,25 @@ def _then_on_news_detail(page, ctx):
     expect(DeepSeekNewsDetailPage(current).title).to_be_visible()
 
 
-@then('详情页主标题应包含 "{text}"')
+@then(parsers.re(r"详情页主标题应包含\s+(?P<text>.+)"))
 def _then_detail_title_contains(page, ctx, text):
-    expect(DeepSeekNewsDetailPage(_page_of(ctx, page)).title).to_contain_text(text)
+    expect(DeepSeekNewsDetailPage(_page_of(ctx, page)).title).to_contain_text(_clean(text))
 
 
-@then('详情页应提供技术报告链接 "{text}"')
+@then(parsers.re(r"详情页应提供技术报告链接\s+(?P<text>.+)"))
 def _then_tech_report_link(page, ctx, text):
-    href = DeepSeekNewsDetailPage(_page_of(ctx, page)).link_href(text)
+    label = _clean(text)
+    href = DeepSeekNewsDetailPage(_page_of(ctx, page)).link_href(label)
     assert href.endswith(TECH_REPORT_SUFFIX), (
-        f"技术报告链接「{text}」不符合预期（期望以 {TECH_REPORT_SUFFIX} 结尾）：{href!r}"
+        f"技术报告链接「{label}」不符合预期（期望以 {TECH_REPORT_SUFFIX} 结尾）：{href!r}"
     )
 
 
-@then('详情页正文应包含 "{text}"')
+@then(parsers.re(r"详情页正文应包含\s+(?P<text>.+)"))
 def _then_detail_contains(page, ctx, text):
+    needle = _clean(text)
     body = DeepSeekNewsDetailPage(_page_of(ctx, page)).body_text()
-    assert text in body, f"详情页正文未包含 {text!r}"
+    assert needle in body, f"详情页正文未包含 {needle!r}"
 
 
 @then("页面应定位到该锚点")
