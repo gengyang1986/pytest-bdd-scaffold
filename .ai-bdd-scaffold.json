@@ -1,0 +1,8 @@
+{
+  "name" : "pytest-bdd-scaffold",
+  "version" : "1.2.0",
+  "ref" : "v1.2.0",
+  "commit" : "886cc754c1fae4ea42bd66e55f0890c0198ab491",
+  "playwright" : true,
+  "appium" : false
+}

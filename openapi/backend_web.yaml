@@ -1,0 +1,1055 @@
+openapi: 3.0.3
+info:
+  title: AIOps 平台后端接口契约
+  version: 1.0.0
+  description: 依据 backend_web 源码 main 分支反推生成，本次覆盖需求管理与问题单两个模块的 JSON 接口，protobuf 接口未纳入
+servers:
+  - url: http://localhost:8080
+    description: 本地默认端口，仓库未显式配置 server.port，实际地址请按环境替换
+tags:
+  - name: requirements
+    description: 需求管理
+  - name: issues
+    description: 问题单
+security:
+  - saToken: []
+paths:
+  /api/requirements:
+    get:
+      tags:
+        - requirements
+      operationId: listRequirements
+      summary: 需求列表（服务端分页加过滤）
+      description: 返回 content、total、page、size，每项附 tags。tags 传多个时按交集过滤；owner 命中开发或测试责任人，testOwner 只看测试责任人
+      parameters:
+        - name: projectId
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+        - name: version
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: status
+          in: query
+          required: false
+          description: 需求状态值
+          schema:
+            type: string
+        - name: owner
+          in: query
+          required: false
+          description: 责任人 userId，开发责任人或测试责任人任一命中
+          schema:
+            type: integer
+            format: int64
+        - name: testOwner
+          in: query
+          required: false
+          description: 测试责任人 userId
+          schema:
+            type: integer
+            format: int64
+        - name: priority
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: q
+          in: query
+          required: false
+          description: 标题关键字
+          schema:
+            type: string
+        - name: tags
+          in: query
+          required: false
+          description: 逗号分隔的标签名，多值取交集
+          schema:
+            type: string
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 0
+        - name: size
+          in: query
+          required: false
+          description: 上限 100，服务端会裁剪
+          schema:
+            type: integer
+            default: 20
+      responses:
+        '200':
+          description: 分页结果
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RequirementPage'
+        '401':
+          description: 未登录
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    post:
+      tags:
+        - requirements
+      operationId: createRequirement
+      summary: 新建需求
+      description: 需求编号由服务端生成，格式 US-YYYYMMDD-NNNNN
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequirementCreateRequest'
+      responses:
+        '201':
+          description: 创建成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Requirement'
+        '400':
+          description: 标题为空或未选择项目
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: 未登录
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: 创建失败
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/requirements/by-no/{no}:
+    get:
+      tags:
+        - requirements
+      operationId: getRequirementByNo
+      summary: 按需求编号取详情
+      description: 必须是项目成员，非成员与不存在统一返回 404
+      parameters:
+        - name: no
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 需求详情
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Requirement'
+        '401':
+          description: 未登录
+        '404':
+          description: 需求不存在或无权访问
+  /api/requirements/estimate:
+    post:
+      tags:
+        - requirements
+      operationId: estimateRequirement
+      summary: AI 故事点估算（只给建议，不落库）
+      description: 需已启用的模型供应商，不做静默兜底
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequirementEstimateRequest'
+      responses:
+        '200':
+          description: 估算建议
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RequirementEstimateResult'
+        '400':
+          description: 参数不合法
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: 未登录
+        '404':
+          description: 供应商不存在
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '502':
+          description: 调用模型失败
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/requirements/{id}:
+    get:
+      tags:
+        - requirements
+      operationId: getRequirementById
+      summary: 按 id 取需求详情
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '200':
+          description: 需求详情
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Requirement'
+        '404':
+          description: 不存在
+    put:
+      tags:
+        - requirements
+      operationId: updateRequirement
+      summary: 编辑需求，编号不变
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequirementUpdateRequest'
+      responses:
+        '200':
+          description: 更新后的需求
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Requirement'
+        '400':
+          description: 参数不合法
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: 未登录
+        '404':
+          description: 需求不存在
+        '500':
+          description: 更新失败
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    delete:
+      tags:
+        - requirements
+      operationId: deleteRequirement
+      summary: 删除需求（软删）
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '200':
+          description: 删除成功，无响应体
+        '401':
+          description: 未登录
+        '404':
+          description: 不存在
+  /api/requirements/{id}/tags:
+    get:
+      tags:
+        - requirements
+      operationId: listRequirementTags
+      summary: 需求已标记的标签值列表
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '200':
+          description: 标签值列表
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TagList'
+        '401':
+          description: 未登录
+    put:
+      tags:
+        - requirements
+      operationId: replaceRequirementTags
+      summary: 整体覆盖需求标签
+      description: 只接受字典 requirement_tag 里的值，其余忽略
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TagReplaceRequest'
+      responses:
+        '200':
+          description: 覆盖结果，含 requirementId
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TagReplaceResult'
+        '401':
+          description: 未登录
+        '404':
+          description: 需求不存在
+  /api/issues:
+    get:
+      tags:
+        - issues
+      operationId: listIssues
+      summary: 问题单列表（服务端分页加过滤）
+      description: 项目范围是权限边界，非成员看到空页；返回 content、total、page、size，每项附 tags 与安全发现关联字段
+      parameters:
+        - name: projectId
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+        - name: version
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: owner
+          in: query
+          required: false
+          description: 责任人 userId，责任人或测试责任人任一命中
+          schema:
+            type: integer
+            format: int64
+        - name: reporter
+          in: query
+          required: false
+          description: 问题提出人 userId
+          schema:
+            type: integer
+            format: int64
+        - name: testOwner
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+        - name: severity
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: priority
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: fixVersion
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: requirementId
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+        - name: q
+          in: query
+          required: false
+          description: 标题关键字
+          schema:
+            type: string
+        - name: tags
+          in: query
+          required: false
+          description: 逗号分隔的标签名，多值取交集
+          schema:
+            type: string
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 0
+        - name: size
+          in: query
+          required: false
+          description: 上限 100，服务端会裁剪
+          schema:
+            type: integer
+            default: 20
+      responses:
+        '200':
+          description: 分页结果
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IssuePage'
+        '401':
+          description: 未登录
+    post:
+      tags:
+        - issues
+      operationId: createIssue
+      summary: 新建问题单
+      description: 问题单号由服务端生成，格式 DTS-YYYYMMDD-NNNNN
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IssueCreateRequest'
+      responses:
+        '201':
+          description: 创建成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Issue'
+        '400':
+          description: 标题为空、未选项目或未选责任人
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: 未登录
+        '404':
+          description: 项目不存在或无权访问
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: 创建失败
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/issues/by-no/{no}:
+    get:
+      tags:
+        - issues
+      operationId: getIssueByNo
+      summary: 按问题单号取详情
+      description: 必须是项目成员，非成员与不存在统一返回 404
+      parameters:
+        - name: no
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 问题单详情
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Issue'
+        '401':
+          description: 未登录
+        '404':
+          description: 问题单不存在或无权访问
+  /api/issues/{id}:
+    get:
+      tags:
+        - issues
+      operationId: getIssueById
+      summary: 按 id 取问题单
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '200':
+          description: 问题单详情
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Issue'
+        '401':
+          description: 未登录
+        '404':
+          description: 不存在或非项目成员
+    put:
+      tags:
+        - issues
+      operationId: updateIssue
+      summary: 编辑问题单
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IssueUpdateRequest'
+      responses:
+        '200':
+          description: 更新后的问题单
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Issue'
+        '400':
+          description: 参数不合法
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: 未登录
+        '404':
+          description: 问题单不存在或无权访问
+        '500':
+          description: 更新失败
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    delete:
+      tags:
+        - issues
+      operationId: deleteIssue
+      summary: 删除问题单（软删）
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '200':
+          description: 删除成功，无响应体
+        '401':
+          description: 未登录
+        '404':
+          description: 不存在或无权访问
+  /api/issues/{id}/comments:
+    get:
+      tags:
+        - issues
+      operationId: listIssueComments
+      summary: 评论列表（旧到新）
+      description: 非成员或不存在返回空数组
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '200':
+          description: 评论数组
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/IssueComment'
+        '401':
+          description: 未登录
+    post:
+      tags:
+        - issues
+      operationId: addIssueComment
+      summary: 发表评论
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IssueCommentCreateRequest'
+      responses:
+        '201':
+          description: 新评论
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IssueComment'
+        '400':
+          description: 评论内容为空
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: 未登录
+        '404':
+          description: 问题单不存在
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: 评论失败
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/issues/{id}/tags:
+    get:
+      tags:
+        - issues
+      operationId: listIssueTags
+      summary: 问题单已标记的标签值列表
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '200':
+          description: 标签值列表
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TagList'
+        '401':
+          description: 未登录
+        '404':
+          description: 不存在或非项目成员
+    put:
+      tags:
+        - issues
+      operationId: replaceIssueTags
+      summary: 整体覆盖问题单标签
+      description: 只接受字典 issue_tag 里的值，其余忽略
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TagReplaceRequest'
+      responses:
+        '200':
+          description: 覆盖结果，含 issueId
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TagReplaceResult'
+        '401':
+          description: 未登录
+        '404':
+          description: 问题单不存在或无权访问
+components:
+  securitySchemes:
+    saToken:
+      type: apiKey
+      in: header
+      name: satoken
+      description: Sa-Token 登录态，值取登录接口返回的 access_token，同名 Cookie 亦可
+  schemas:
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: string
+          description: 错误信息
+    TagList:
+      type: array
+      items:
+        type: string
+    TagReplaceRequest:
+      type: object
+      properties:
+        tags:
+          type: array
+          items:
+            type: string
+        tag:
+          type: string
+          description: 兼容单值写法，tags 缺省时生效
+    TagReplaceResult:
+      type: object
+      additionalProperties: true
+      description: 覆盖结果映射，含 requirementId 或 issueId 以及实际生效的标签
+    RequirementPage:
+      type: object
+      properties:
+        content:
+          type: array
+          items:
+            $ref: '#/components/schemas/Requirement'
+        total:
+          type: integer
+          format: int64
+        page:
+          type: integer
+        size:
+          type: integer
+    Requirement:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        requirementNo:
+          type: string
+          description: 需求编号，服务端生成
+        title:
+          type: string
+        aiGenerated:
+          type: boolean
+        content:
+          type: string
+        status:
+          type: string
+        version:
+          type: string
+        projectId:
+          type: integer
+          format: int64
+        devOwnerId:
+          type: integer
+          format: int64
+        testOwnerId:
+          type: integer
+          format: int64
+        priority:
+          type: string
+        acceptanceCriteria:
+          type: string
+        storyPoints:
+          type: integer
+        estimateSource:
+          type: string
+        estimateNote:
+          type: string
+        createdBy:
+          type: integer
+          format: int64
+        createdAt:
+          type: string
+        tags:
+          type: array
+          description: 仅在列表与批量查询时补齐
+          items:
+            type: string
+    RequirementCreateRequest:
+      type: object
+      required:
+        - title
+        - projectId
+      properties:
+        title:
+          type: string
+        projectId:
+          type: integer
+          format: int64
+          description: 随顶栏当前项目传入
+        content:
+          type: string
+        status:
+          type: string
+        version:
+          type: string
+        devOwnerId:
+          type: integer
+          format: int64
+        testOwnerId:
+          type: integer
+          format: int64
+        priority:
+          type: string
+        acceptanceCriteria:
+          type: string
+        storyPoints:
+          type: integer
+          description: 必须是整数
+        estimateSource:
+          type: string
+        estimateNote:
+          type: string
+    RequirementUpdateRequest:
+      type: object
+      required:
+        - title
+      properties:
+        title:
+          type: string
+        content:
+          type: string
+        status:
+          type: string
+        version:
+          type: string
+        devOwnerId:
+          type: integer
+          format: int64
+        testOwnerId:
+          type: integer
+          format: int64
+        priority:
+          type: string
+        acceptanceCriteria:
+          type: string
+        storyPoints:
+          type: integer
+        estimateSource:
+          type: string
+        estimateNote:
+          type: string
+    RequirementEstimateRequest:
+      type: object
+      required:
+        - projectId
+        - providerId
+      properties:
+        projectId:
+          type: integer
+          format: int64
+        title:
+          type: string
+        content:
+          type: string
+        acceptanceCriteria:
+          type: string
+        providerId:
+          type: integer
+          format: int64
+          description: 已启用的模型供应商
+        modelId:
+          type: string
+    RequirementEstimateResult:
+      type: object
+      additionalProperties: true
+      description: 估算建议结果，字段以服务端实现为准，本契约不臆造
+    IssuePage:
+      type: object
+      properties:
+        content:
+          type: array
+          items:
+            $ref: '#/components/schemas/Issue'
+        total:
+          type: integer
+          format: int64
+        page:
+          type: integer
+        size:
+          type: integer
+    Issue:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        issueNo:
+          type: string
+          description: 问题单号，服务端生成
+        title:
+          type: string
+        content:
+          type: string
+        severity:
+          type: string
+        status:
+          type: string
+        version:
+          type: string
+        projectId:
+          type: integer
+          format: int64
+        assigneeId:
+          type: integer
+          format: int64
+        testOwnerId:
+          type: integer
+          format: int64
+        reporterId:
+          type: integer
+          format: int64
+        createdBy:
+          type: integer
+          format: int64
+        createdAt:
+          type: string
+        tags:
+          type: array
+          description: 仅在列表与批量查询时补齐
+          items:
+            type: string
+        securityFindingId:
+          type: integer
+          format: int64
+          description: 关联的安全扫描发现 id，无关联时不返回
+        cveId:
+          type: string
+        vulnerabilityId:
+          type: string
+    IssueCreateRequest:
+      type: object
+      required:
+        - title
+        - projectId
+        - assigneeId
+      properties:
+        title:
+          type: string
+        projectId:
+          type: integer
+          format: int64
+        assigneeId:
+          type: integer
+          format: int64
+          description: 问题责任人
+        content:
+          type: string
+        severity:
+          type: string
+        status:
+          type: string
+        version:
+          type: string
+        testOwnerId:
+          type: integer
+          format: int64
+        reporterId:
+          type: integer
+          format: int64
+          description: 为空时服务端兜底为当前用户
+        priority:
+          type: string
+        environment:
+          type: string
+        fixVersion:
+          type: string
+        resolution:
+          type: string
+        requirementId:
+          type: integer
+          format: int64
+    IssueUpdateRequest:
+      type: object
+      required:
+        - title
+      properties:
+        title:
+          type: string
+        content:
+          type: string
+        severity:
+          type: string
+        status:
+          type: string
+        version:
+          type: string
+        assigneeId:
+          type: integer
+          format: int64
+        testOwnerId:
+          type: integer
+          format: int64
+        reporterId:
+          type: integer
+          format: int64
+        priority:
+          type: string
+        environment:
+          type: string
+        fixVersion:
+          type: string
+        resolution:
+          type: string
+        requirementId:
+          type: integer
+          format: int64
+    IssueComment:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        issueId:
+          type: integer
+          format: int64
+        userId:
+          type: integer
+          format: int64
+        parentId:
+          type: integer
+          format: int64
+        content:
+          type: string
+        createdAt:
+          type: string
+    IssueCommentCreateRequest:
+      type: object
+      required:
+        - content
+      properties:
+        content:
+          type: string
+        parentId:
+          type: integer
+          format: int64
