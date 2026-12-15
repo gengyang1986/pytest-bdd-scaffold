@@ -25,6 +25,9 @@ scenarios(str(FEATURE_FILE))
 
 PROTOBUF_CONTENT_TYPE = "application/x-protobuf"
 REGISTER_OK_MESSAGE = "注册成功"
+# 注册接口当前成功后端返回 200（契约注释写 201），前置步骤两者都接受；
+# 具体成功码断言由「新账号注册成功」场景单独校验。
+REGISTER_SUCCESS_STATUS = (200, 201)
 
 
 class AuthApi:
@@ -93,7 +96,12 @@ def _new_account():
 def _given_registered_account(api, ctx):
     account = _new_account()
     status, message = api.register(**account)
-    assert status == 201, f"前置注册失败：status={status} message={message!r}"
+    # 前置只关心「注册是否成功」，不绑定具体成功码：
+    # 当前后端 /api/auth/register 成功返回 200（契约注释写 201），
+    # 具体成功码由「新账号注册成功」场景单独断言，避免一处成功码差异阻塞其余场景。
+    assert status in REGISTER_SUCCESS_STATUS, (
+        f"前置注册失败：status={status} message={message!r}"
+    )
     assert message == REGISTER_OK_MESSAGE, f"前置注册提示异常：{message!r}"
     ctx["account"] = account
 
