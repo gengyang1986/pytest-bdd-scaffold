@@ -38,7 +38,7 @@ SITE_URL_ENV = "DEEPSEEK_SITE_URL"
 API_DOCS_URL_ENV = "DEEPSEEK_API_DOCS_URL"
 
 # 快照数据：官方发布新版本后需与 feature 一起更新
-RELEASE_NOTES_PATH = "/news/news261214/"
+RELEASE_NOTES_PATH = "/en/news/news261214/"
 TECH_REPORT_SUFFIX = "DeepSeek_V41_Tech_Report.pdf"
 HF_WEIGHTS_PATH = "huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1214"
 MS_WEIGHTS_PATH = "modelscope.cn/models/deepseek-ai/DeepSeek-V4.1-Flash-1214"

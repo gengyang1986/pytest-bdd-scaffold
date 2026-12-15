@@ -3,7 +3,7 @@
 # 站点地址只从环境变量读取：
 #   DEEPSEEK_SITE_URL      官网根地址（本 feature 访问 /en/ 与 /en/news/）
 #   DEEPSEEK_API_DOCS_URL  API 文档根地址（发布说明页场景需要；首页公告横幅自带绝对链接）
-# 场景标题命名约定：只使用中英文、数字与下划线，不要出现「.」「-」和空格。
+# 场景标题命名约定：只使用中英文、数字与下划线，不要出现「.」「-」和空格
 #   执行器会用场景标题拼 pytest -k "场景A or 场景B ..."，含点号/连字符会让 -k 表达式解析失败
 #   （ERROR: Wrong expression passed to '-k': ... expected end of input; got identifier）。
 # 页面实地核对（2026-12-15）：
