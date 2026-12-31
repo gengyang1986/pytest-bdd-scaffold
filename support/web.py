@@ -65,17 +65,14 @@ DEFAULT_USER_AGENT = (
     "AppleWebKit/537.36 (KHTML, like Gecko) "
     "Chrome/131.0.0.0 Safari/537.36"
 )
+# 注意：不要在这里设置 Accept / Sec-Fetch-* / Upgrade-Insecure-Requests。
+# extra_http_headers 会应用到 CSS/JS/图片等子资源；带 document 导航头会让 Chromium
+# 以 net::ERR_INVALID_ARGUMENT 拒绝子资源，页面只剩裸 HTML（实测 weather.com.cn）。
 DEFAULT_EXTRA_HTTP_HEADERS = {
-    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8",
     "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8",
     "Sec-CH-UA": '"Google Chrome";v="131", "Chromium";v="131", "Not_A Brand";v="24"',
     "Sec-CH-UA-Mobile": "?0",
     "Sec-CH-UA-Platform": '"Windows"',
-    "Sec-Fetch-Dest": "document",
-    "Sec-Fetch-Mode": "navigate",
-    "Sec-Fetch-Site": "none",
-    "Sec-Fetch-User": "?1",
-    "Upgrade-Insecure-Requests": "1",
 }
 
 
