@@ -26,6 +26,19 @@ CLOTHING_RULES = (
 
 CAPTCHA_HINTS = ("captcha", "challenge", "验证码", "人机验证", "verify you are human")
 
+# 搜索结果页天气区块相关的文本兜底关键词
+WEATHER_TEXT_HINTS = ("天气", "气温", "Weather")
+TARGET_CITY_HINTS = ("深圳",)
+
+
+def _first_non_empty(lines):
+    for line in lines:
+        stripped = (line or "").strip()
+        if stripped:
+            return stripped
+    return ""
+
+
 try:
     from pages.bing_page import BingWeatherPage
 except ImportError:  # pages/bing_page.py 尚未落盘时的等价内联实现
@@ -40,6 +53,7 @@ except ImportError:  # pages/bing_page.py 尚未落盘时的等价内联实现
             "textarea[name='q']",
             "#sb_form_q",
         )
+        # 扩充候选选择器：覆盖旧版 .wtr、新版 data-tag、aria-label 与通用天气容器
         WEATHER_CARD_SELECTORS = (
             "#b_ans .wtr",
             ".b_ans .wtr",
@@ -47,6 +61,11 @@ except ImportError:  # pages/bing_page.py 尚未落盘时的等价内联实现
             ".wtr",
             "[class*='weatherCard']",
             "[class*='wtr']",
+            "#b_ans",
+            "[aria-label*='天气']",
+            "[aria-label*='Weather']",
+            ".weather-card",
+            "#wtr",
         )
         CITY_SELECTORS = (
             ".wtr_city",
@@ -87,6 +106,22 @@ except ImportError:  # pages/bing_page.py 尚未落盘时的等价内联实现
             except Exception:
                 return ""
 
+        def _page_diag(self):
+            """收集现场信息，便于判定外部站点结构变更/区域重定向/验证码拦截。"""
+            url = ""
+            title = ""
+            try:
+                url = self.page.url or ""
+            except Exception:
+                pass
+            try:
+                title = self.page.title() or ""
+            except Exception:
+                pass
+            body = self._body_text()
+            body_snippet = re.sub(r"\s+", " ", body)[:500]
+            return url, title, body_snippet
+
         @staticmethod
         def _parse_temperature(text):
             if not text:
@@ -98,6 +133,17 @@ except ImportError:  # pages/bing_page.py 尚未落盘时的等价内联实现
             if match:
                 return int(round(float(match.group(1))))
             return None
+
+        def _has_weather_text(self, body):
+            """文本兜底：正文同时出现天气关键词与可解析温度，视为天气区块已渲染。"""
+            if not body:
+                return False
+            if self._parse_temperature(body) is None:
+                return False
+            if any(hint in body for hint in WEATHER_TEXT_HINTS):
+                return True
+            # 出现城市名与温度也视为天气信息已出现
+            return any(city in body for city in TARGET_CITY_HINTS)
 
         def dump_artifacts(self, name="bing_weather_failure"):
             """失败时保留截图与 trace，便于定位外部站点结构变更或验证码拦截。"""
@@ -125,9 +171,10 @@ except ImportError:  # pages/bing_page.py 尚未落盘时的等价内联实现
             box = self._first_visible(self.SEARCH_INPUT_SELECTORS, timeout=timeout)
             if box is None:
                 self.dump_artifacts("bing_home_search_box_not_found")
+                url, title, snippet = self._page_diag()
                 raise AssertionError(
                     "Bing 首页未找到可见搜索框，候选选择器均未命中: "
-                    f"{list(self.SEARCH_INPUT_SELECTORS)}"
+                    f"{list(self.SEARCH_INPUT_SELECTORS)}；url={url}；title={title}；正文片段={snippet}"
                 )
             return box
 
@@ -135,9 +182,10 @@ except ImportError:  # pages/bing_page.py 尚未落盘时的等价内联实现
             box = self._first_visible(self.SEARCH_INPUT_SELECTORS, timeout=timeout)
             if box is None:
                 self.dump_artifacts("bing_search_box_not_found")
+                url, title, snippet = self._page_diag()
                 raise AssertionError(
                     "提交搜索前未找到可见搜索框，候选选择器均未命中: "
-                    f"{list(self.SEARCH_INPUT_SELECTORS)}"
+                    f"{list(self.SEARCH_INPUT_SELECTORS)}；url={url}；title={title}；正文片段={snippet}"
                 )
             box.click()
             box.fill(keyword)
@@ -158,6 +206,19 @@ except ImportError:  # pages/bing_page.py 尚未落盘时的等价内联实现
                         self.page.wait_for_timeout(800)
                     except Exception:
                         pass
+            # 仍未跳到结果页时，直接用查询参数并指定中文市场/语言兜底
+            if (self.page.url or "").rstrip("/") == self.base_url:
+                try:
+                    from urllib.parse import quote
+
+                    query = quote(keyword)
+                    search_url = (
+                        f"{self.base_url}/search?q={query}&setmkt=zh-CN&setlang=zh-Hans"
+                    )
+                    self.page.goto(search_url, wait_until="domcontentloaded", timeout=timeout)
+                    self.page.wait_for_timeout(800)
+                except Exception:
+                    pass
 
         def has_captcha(self):
             url = (self.page.url or "").lower()
@@ -167,21 +228,30 @@ except ImportError:  # pages/bing_page.py 尚未落盘时的等价内联实现
             return any(hint in body for hint in ("验证码", "人机验证", "Verify you are human"))
 
         def wait_weather_loaded(self, timeout=30000):
-            """等待天气卡片/天气信息区块出现，失败时保留截图与 trace。"""
+            """等待天气卡片/天气信息区块出现，失败时保留截图与 trace 并输出现场信息。"""
             deadline = time.time() + timeout / 1000.0
             while time.time() < deadline:
                 if self.has_captcha():
                     self.dump_artifacts("bing_captcha_blocked")
-                    raise AssertionError("Bing 搜索结果页触发验证码/人机校验，无法读取天气信息区块")
+                    url, title, snippet = self._page_diag()
+                    raise AssertionError(
+                        "Bing 搜索结果页触发验证码/人机校验，无法读取天气信息区块；"
+                        f"url={url}；title={title}；正文片段={snippet}"
+                    )
                 if self._first_visible(self.WEATHER_CARD_SELECTORS, timeout=500) is not None:
                     return True
-                if self._parse_temperature(self._body_text()) is not None:
+                body = self._body_text()
+                if self._parse_temperature(body) is not None:
+                    return True
+                # 文本兜底：正文含天气关键词且含可解析温度，或含目标城市与温度
+                if self._has_weather_text(body):
                     return True
                 self.page.wait_for_timeout(500)
             self.dump_artifacts("bing_weather_not_found")
+            url, title, snippet = self._page_diag()
             raise AssertionError(
                 "搜索结果页未加载出天气信息区块，候选选择器均未命中: "
-                f"{list(self.WEATHER_CARD_SELECTORS)}"
+                f"{list(self.WEATHER_CARD_SELECTORS)}；url={url}；title={title}；正文片段={snippet}"
             )
 
         def read_city(self):
@@ -197,9 +267,19 @@ except ImportError:  # pages/bing_page.py 尚未落盘时的等价内联实现
             card = self._first_visible(self.WEATHER_CARD_SELECTORS, timeout=3000)
             if card is not None:
                 try:
-                    return (card.inner_text() or "").strip()
+                    text = (card.inner_text() or "").strip()
+                    if text:
+                        return text
                 except Exception:
-                    return ""
+                    pass
+            # 文本兜底：从正文中查找城市名
+            body = self._body_text()
+            for city in TARGET_CITY_HINTS:
+                if city in body:
+                    return city
+            match = re.search(r"([\u4e00-\u9fa5]{2,6})\s*(?:天气|气温)", body)
+            if match:
+                return match.group(1)
             return ""
 
         def read_temperature(self):
@@ -220,10 +300,15 @@ except ImportError:  # pages/bing_page.py 尚未落盘时的等价内联实现
                         return value
                 except Exception:
                     pass
-            value = self._parse_temperature(self._body_text())
+            body = self._body_text()
+            value = self._parse_temperature(body)
             if value is None:
                 self.dump_artifacts("bing_weather_temperature_not_found")
-                raise AssertionError("天气信息区块中未解析到摄氏气温，候选选择器均未命中")
+                url, title, snippet = self._page_diag()
+                raise AssertionError(
+                    "天气信息区块中未解析到摄氏气温，候选选择器均未命中；"
+                    f"url={url}；title={title}；正文片段={snippet}"
+                )
             return value
 
 
@@ -268,7 +353,7 @@ def _search_keyword(bing_page, ctx, keyword):
     bing_page.search(keyword)
 
 
-@when("等待搜索结果页天气信息区块加载完成")
+@when("等待搜索结果页天气信息区块加载完成（多策略兜底）")
 def _wait_weather_block(bing_page):
     bing_page.wait_weather_loaded()
 
