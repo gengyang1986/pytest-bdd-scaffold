@@ -60,11 +60,33 @@ def pytest_runtest_makereport(item, call):
     setattr(item, "rep_" + report.when, report)
 
 
+DEFAULT_USER_AGENT = (
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+    "AppleWebKit/537.36 (KHTML, like Gecko) "
+    "Chrome/131.0.0.0 Safari/537.36"
+)
+DEFAULT_EXTRA_HTTP_HEADERS = {
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8",
+    "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8",
+    "Sec-CH-UA": '"Google Chrome";v="131", "Chromium";v="131", "Not_A Brand";v="24"',
+    "Sec-CH-UA-Mobile": "?0",
+    "Sec-CH-UA-Platform": '"Windows"',
+    "Sec-Fetch-Dest": "document",
+    "Sec-Fetch-Mode": "navigate",
+    "Sec-Fetch-Site": "none",
+    "Sec-Fetch-User": "?1",
+    "Upgrade-Insecure-Requests": "1",
+}
+
+
 @pytest.fixture(scope="session")
 def browser() -> Browser:
     headless = os.getenv("HEADLESS", "1").lower() not in ("0", "false", "no")
     with sync_playwright() as p:
-        browser = p.chromium.launch(headless=headless)
+        browser = p.chromium.launch(
+            headless=headless,
+            args=["--disable-blink-features=AutomationControlled"],
+        )
         try:
             yield browser
         finally:
@@ -73,7 +95,7 @@ def browser() -> Browser:
 
 @pytest.fixture()
 def page(browser: Browser, request) -> Page:
-    base_url = os.getenv("BASE_URL", "").rstrip("/") or None
+    base_url = (os.getenv("BASE_URL") or os.getenv("baseUrl") or "").rstrip("/") or None
     capture_screenshot = _flag("CAPTURE_SCREENSHOT")
     capture_video = _flag("CAPTURE_VIDEO")
     capture_trace = _flag("CAPTURE_TRACE")
@@ -83,7 +105,14 @@ def page(browser: Browser, request) -> Page:
     artifact_root = _artifact_root()
     artifact_dir = (artifact_root / _slug(nodeid)) if artifact_root else None
 
-    context_kwargs = {"base_url": base_url}
+    context_kwargs = {
+        "base_url": base_url,
+        "user_agent": os.getenv("PLAYWRIGHT_USER_AGENT") or DEFAULT_USER_AGENT,
+        "locale": "zh-CN",
+        "timezone_id": "Asia/Shanghai",
+        "viewport": {"width": 1366, "height": 768},
+        "extra_http_headers": DEFAULT_EXTRA_HTTP_HEADERS,
+    }
     if capture_video and artifact_dir is not None:
         video_dir = artifact_dir / "video"
         video_dir.mkdir(parents=True, exist_ok=True)
